@@ -1,9 +1,16 @@
 import json
 import logging
 import os
+import time
+import uuid
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI
+import anthropic
+import openai
+from fastapi import FastAPI, HTTPException, Request
+
+from src.llm import get_provider, interpret
+from src.schemas import ExamInput, InterpretationOutput
 
 logging.basicConfig(
     level=os.getenv("LOG_LEVEL", "INFO"),
@@ -18,8 +25,43 @@ def log_event(**fields):
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    log_event(event="startup", provider=os.getenv("LLM_PROVIDER", "openai"))
+    log_event(event="startup", provider=get_provider())
     yield
 
 
 app = FastAPI(title="Teethan PoC - UC1", lifespan=lifespan)
+
+
+@app.post("/interpret", response_model=InterpretationOutput)
+async def interpret_endpoint(exam: ExamInput, request: Request) -> InterpretationOutput:
+    request_id = request.headers.get("x-request-id") or str(uuid.uuid4())
+    started = time.monotonic()
+
+    try:
+        result = interpret(exam)
+    except (anthropic.APIError, openai.APIError) as e:
+        log_event(
+            event="llm_error",
+            request_id=request_id,
+            exam_id=exam.exam_id,
+            error_type=type(e).__name__,
+            status=getattr(e, "status_code", None),
+            message=str(e),
+        )
+        raise HTTPException(status_code=502, detail="LLM upstream error") from e
+
+    latency_ms = int((time.monotonic() - started) * 1000)
+    log_event(
+        event="interpretation",
+        request_id=request_id,
+        exam_id=exam.exam_id,
+        provider=result.provider,
+        model=result.model,
+        latency_ms=latency_ms,
+        input_tokens=result.input_tokens,
+        output_tokens=result.output_tokens,
+        cache_creation_input_tokens=result.cache_creation_input_tokens,
+        cache_read_input_tokens=result.cache_read_input_tokens,
+    )
+
+    return result.output
