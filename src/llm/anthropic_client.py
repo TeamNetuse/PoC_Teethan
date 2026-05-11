@@ -1,0 +1,64 @@
+import os
+from typing import Optional
+
+from anthropic import Anthropic
+
+from src.llm import InferenceResult
+from src.prompts import SYSTEM_PROMPT, build_user_message
+from src.schemas import ExamInput, InterpretationOutput
+
+DEFAULT_MODEL = "claude-opus-4-7"
+MAX_TOKENS = 16000
+
+_client: Optional[Anthropic] = None
+
+
+def _get_client() -> Anthropic:
+    global _client
+    if _client is None:
+        _client = Anthropic()
+    return _client
+
+
+def interpret(exam: ExamInput, model: Optional[str] = None) -> InferenceResult:
+    client = _get_client()
+    chosen_model = model or os.getenv("LLM_MODEL_ANTHROPIC") or DEFAULT_MODEL
+
+    response = client.messages.parse(
+        model=chosen_model,
+        max_tokens=MAX_TOKENS,
+        thinking={"type": "adaptive"},
+        system=[
+            {
+                "type": "text",
+                "text": SYSTEM_PROMPT,
+                "cache_control": {"type": "ephemeral"},
+            }
+        ],
+        messages=[
+            {
+                "role": "user",
+                "content": build_user_message(exam.model_dump_json(indent=2)),
+            }
+        ],
+        output_format=InterpretationOutput,
+    )
+
+    if response.parsed_output is None:
+        raise RuntimeError(
+            f"Anthropic returned no parseable output. stop_reason={response.stop_reason}"
+        )
+
+    return InferenceResult(
+        output=response.parsed_output,
+        provider="anthropic",
+        model=response.model,
+        input_tokens=response.usage.input_tokens,
+        output_tokens=response.usage.output_tokens,
+        cache_creation_input_tokens=getattr(
+            response.usage, "cache_creation_input_tokens", 0
+        )
+        or 0,
+        cache_read_input_tokens=getattr(response.usage, "cache_read_input_tokens", 0)
+        or 0,
+    )
