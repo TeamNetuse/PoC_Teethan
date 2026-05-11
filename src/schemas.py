@@ -45,6 +45,9 @@ class InterpretationOutput(BaseModel):
     clinical_explanation: str = Field(
         description="Clinical interpretation, 2-4 sentences. Pattern-based, non-diagnostic, evidence-aligned language."
     )
+    patient_explanation: str = Field(
+        description="Patient-facing summary, 1-2 sentences. Plain English, neutral and reassuring tone, no medical jargon."
+    )
     suggested_checks: str = Field(
         description="Optional follow-up areas a clinician may verify, 1-2 short items. Non-prescriptive."
     )
