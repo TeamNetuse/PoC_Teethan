@@ -4,10 +4,13 @@ import os
 import time
 import uuid
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 import anthropic
 import openai
 from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from src.llm import get_provider, interpret
 from src.schemas import ExamInput, InterpretationOutput
@@ -30,6 +33,14 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Teethan PoC - UC1", lifespan=lifespan)
+
+WEB_DIR = Path(__file__).resolve().parent.parent / "web"
+if WEB_DIR.is_dir():
+    app.mount("/static", StaticFiles(directory=WEB_DIR), name="static")
+
+    @app.get("/", include_in_schema=False)
+    async def index() -> FileResponse:
+        return FileResponse(WEB_DIR / "index.html")
 
 
 @app.post("/interpret", response_model=InterpretationOutput)
