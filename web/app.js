@@ -1,35 +1,157 @@
-// Teethan PoC demo — UC1, Case 1 active. Cases 2..5 locked.
+// Teethan PoC demo — UC1 and UC3 share a single /interpret call. UC2 is the next milestone.
 
-const CASES = [
+const UCS = [
   {
-    id: 1,
-    title: "Normal Pattern",
-    desc: "Balanced recruitment, stable function.",
+    id: "UC1",
+    title: "Clinical Reasoning",
+    desc: "Pattern-based bite interpretation for the clinician.",
     enabled: true,
+  },
+  {
+    id: "UC2",
+    title: "Pattern Intelligence",
+    desc: "Hybrid detector flags Annex A patterns (asymmetry / overload / torsion).",
+    enabled: false,
+    lockedHint: "Hybrid: deterministic detector hint + LLM phrasing. In active development.",
+    milestone: "Coming soon",
+  },
+  {
+    id: "UC3",
+    title: "Patient-Friendly Summary",
+    desc: "Plain-language summary for the patient — same LLM call as UC1.",
+    enabled: true,
+  },
+];
+
+// Canonical cases from Elinext Q&A 080525. Side comments mark the primary
+// pattern the model is expected to identify.
+const CASE_PRESETS = [
+  {
+    id: "case1",
+    label: "Case 1 · Normal pattern",
     payload: {
-      patient_id: "SIM001",
-      exam_id: "EX001",
-      indexes: {
-        masseter_activity: 78.2,
-        temporal_activity: 74.9,
-        muscle_ratio: 1.04,
-        torsion_index: 2.1,
-        symmetry_index: 5.8,
-        barycenter_shift: 1.2,
-      },
+      patient_id: "SIM001", exam_id: "EX001",
+      indexes: { masseter_activity: 88.2, temporal_activity: 84.9, muscle_ratio: 1.04, torsion_index: -2.1, symmetry_index: -5.8, barycenter_shift: 1.2 },
       quality: { noise_level: "low", signal_drop: false },
       metadata: { exam_date: "2025-02-10T09:30:00", device: "TEETHAN_4P" },
     },
   },
-  { id: 2, title: "Lateral Asymmetry", desc: "Uneven side-to-side load.", enabled: false },
-  { id: 3, title: "Torsional Behaviour", desc: "Rotational activation pattern.", enabled: false },
-  { id: 4, title: "Overload Pattern", desc: "Elevated masseter activity.", enabled: false },
-  { id: 5, title: "Noise / Artefact", desc: "Signal interference detected.", enabled: false },
+  {
+    id: "case1a",
+    label: "Case 1A · Normal pattern (edge values)",
+    payload: {
+      patient_id: "SIM006", exam_id: "EX006",
+      indexes: { masseter_activity: 110.78, temporal_activity: 87.38, muscle_ratio: 1.02, torsion_index: -9.43, symmetry_index: -2.97, barycenter_shift: 8.92 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2026-03-03T16:30:00", device: "TEETHAN_4P" },
+    },
+  },
+  {
+    id: "case2",
+    label: "Case 2 · Lateral Asymmetry (masseter)",
+    payload: {
+      patient_id: "SIM002", exam_id: "EX002",
+      indexes: { masseter_activity: 61.4, temporal_activity: 92.5, muscle_ratio: 1.51, torsion_index: -8.9, symmetry_index: -18.2, barycenter_shift: -9.4 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2025-02-12T11:45:00", device: "TEETHAN_XT" },
+    },
+  },
+  {
+    id: "case2a",
+    label: "Case 2A · Lateral Asymmetry (temporalis)",
+    payload: {
+      patient_id: "OT2806241843", exam_id: "EX001",
+      indexes: { masseter_activity: 113.21, temporal_activity: 123.55, muscle_ratio: 0.48, torsion_index: 9.88, symmetry_index: 15.87, barycenter_shift: 9.13 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2024-06-28T18:43:00", device: "TEETHAN_XT" },
+    },
+  },
+  {
+    id: "case2_1",
+    label: "Case 2.1 · Antero-posterior (anterior)",
+    payload: {
+      patient_id: "SC1810240942", exam_id: "EX001",
+      indexes: { masseter_activity: 115.37, temporal_activity: 110.54, muscle_ratio: 1.08, torsion_index: -7.34, symmetry_index: 7.71, barycenter_shift: -15.52 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2025-05-30T09:42:00", device: "TEETHAN_XT" },
+    },
+  },
+  {
+    id: "case2_1a",
+    label: "Case 2.1A · Antero-posterior (posterior)",
+    payload: {
+      patient_id: "GM1604241819", exam_id: "EX001",
+      indexes: { masseter_activity: 112.49, temporal_activity: 114.49, muscle_ratio: 1.05, torsion_index: 8.78, symmetry_index: 3.62, barycenter_shift: 32.72 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2025-05-30T09:42:00", device: "TEETHAN_XT" },
+    },
+  },
+  {
+    id: "case3",
+    label: "Case 3 · Torsional Behavior",
+    payload: {
+      patient_id: "SIM003", exam_id: "EX003",
+      indexes: { masseter_activity: 70.1, temporal_activity: 86.7, muscle_ratio: 0.85, torsion_index: 14.3, symmetry_index: -9.1, barycenter_shift: 3.7 },
+      quality: { noise_level: "medium", signal_drop: false },
+      metadata: { exam_date: "2025-02-13T10:15:00", device: "TEETHAN_XT" },
+    },
+  },
+  {
+    id: "case3a",
+    label: "Case 3A · Torsional Behavior (clean)",
+    payload: {
+      patient_id: "GI2404240947", exam_id: "EX001",
+      indexes: { masseter_activity: 114.02, temporal_activity: 120.49, muscle_ratio: 1.08, torsion_index: 11.29, symmetry_index: 10.25, barycenter_shift: -11.04 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2024-04-24T09:47:00", device: "TEETHAN_XT" },
+    },
+  },
+  {
+    id: "case4",
+    label: "Case 4 · Overload",
+    payload: {
+      patient_id: "SIM004", exam_id: "EX004",
+      indexes: { masseter_activity: 130.4, temporal_activity: 68.2, muscle_ratio: 1.91, torsion_index: -17.3, symmetry_index: -2.5, barycenter_shift: 8.4 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2025-02-14T16:20:00", device: "TEETHAN_4P" },
+    },
+  },
+  {
+    id: "case4a",
+    label: "Case 4A · Overload (borderline)",
+    payload: {
+      patient_id: "AP0602251200", exam_id: "EX001",
+      indexes: { masseter_activity: 87.48, temporal_activity: 84.48, muscle_ratio: 1.16, torsion_index: 8.98, symmetry_index: -6.62, barycenter_shift: 10.44 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2025-06-02T12:00:00", device: "TEETHAN_4P" },
+    },
+  },
+  {
+    id: "case4b",
+    label: "Case 4B · Inhibition",
+    payload: {
+      patient_id: "AP2205250950", exam_id: "EX001",
+      indexes: { masseter_activity: 89.75, temporal_activity: 88.16, muscle_ratio: 0.79, torsion_index: 7.04, symmetry_index: -3.16, barycenter_shift: 10.72 },
+      quality: { noise_level: "low", signal_drop: false },
+      metadata: { exam_date: "2025-06-02T12:00:00", device: "TEETHAN_4P" },
+    },
+  },
+  {
+    id: "case5",
+    label: "Case 5 · Noise / Artefact",
+    payload: {
+      patient_id: "SIM005", exam_id: "EX005",
+      indexes: { masseter_activity: 215.0, temporal_activity: 12.2, muscle_ratio: 17.63, torsion_index: 45.6, symmetry_index: 58.3, barycenter_shift: 22.0 },
+      quality: { noise_level: "high", signal_drop: true },
+      metadata: { exam_date: "2025-02-15T14:00:00", device: "TEETHAN_XT" },
+    },
+  },
 ];
 
 const state = {
-  currentCase: CASES[0],
+  activeUC: "UC1",
   payload: null,
+  presetId: CASE_PRESETS[0].id,
 };
 
 const ENUMS = {
@@ -51,34 +173,56 @@ function lockSvg() {
   return `<svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></svg>`;
 }
 
-function renderCases() {
-  const grid = $("#case-grid");
+function renderUcs() {
+  const grid = $("#uc-grid");
   grid.innerHTML = "";
-  for (const c of CASES) {
-    const el = document.createElement(c.enabled ? "button" : "div");
-    el.className = "case" + (c.enabled ? "" : " locked") + (state.currentCase.id === c.id ? " active" : "");
+  for (const u of UCS) {
+    const el = document.createElement(u.enabled ? "button" : "div");
+    el.className = "case" + (u.enabled ? "" : " locked") + (state.activeUC === u.id ? " active" : "");
+    const lockedTitle = u.lockedHint || "Planned for a next milestone.";
+    el.title = u.enabled ? "" : lockedTitle;
+    const milestoneLabel = u.milestone || "Next milestone";
     el.innerHTML = `
-      <div class="case-num">Case ${c.id}</div>
-      <div class="case-title">${c.title}</div>
-      <div class="case-desc">${c.desc}</div>
-      ${c.enabled ? "" : `<div class="lock-badge" title="Coming soon">${lockSvg()}</div><div class="soon">Coming soon</div>`}
+      <div class="case-num">${u.id}</div>
+      <div class="case-title">${u.title}</div>
+      <div class="case-desc">${u.desc}</div>
+      ${u.enabled ? "" : `<div class="lock-badge" title="${lockedTitle}">${lockSvg()}</div><div class="soon">${milestoneLabel}</div>`}
     `;
-    if (c.enabled) {
+    if (u.enabled) {
       el.addEventListener("click", () => {
-        state.currentCase = c;
-        renderCases();
-        renderInput();
-        clearOutput();
+        state.activeUC = u.id;
+        renderUcs();
       });
     }
     grid.appendChild(el);
   }
 }
 
+function getPreset(id) {
+  return CASE_PRESETS.find((p) => p.id === id) || CASE_PRESETS[0];
+}
+
+function renderPresetSelect() {
+  const sel = $("#preset-select");
+  sel.innerHTML = "";
+  for (const p of CASE_PRESETS) {
+    const opt = document.createElement("option");
+    opt.value = p.id;
+    opt.textContent = p.label;
+    if (p.id === state.presetId) opt.selected = true;
+    sel.appendChild(opt);
+  }
+  sel.addEventListener("change", () => {
+    state.presetId = sel.value;
+    renderInput();
+    clearOutput();
+  });
+}
+
 function renderInput() {
-  const c = state.currentCase;
-  $("#case-label").textContent = `Case ${c.id} · ${c.title}`;
-  state.payload = clone(c.payload);
+  const preset = getPreset(state.presetId);
+  $("#case-label").textContent = preset.label;
+  state.payload = clone(preset.payload);
   const pre = $("#input-json");
   pre.innerHTML = "";
   pre.appendChild(buildObject(state.payload, [], 0));
@@ -223,7 +367,7 @@ function clearOutput() {
       <div class="empty-icon">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
       </div>
-      <div>Run the interpretation to see clinical and patient-facing summaries.</div>
+      <div>Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.</div>
     </div>`;
   setOutputTag("idle", "tag-muted");
   $("#run-meta").textContent = "";
@@ -247,11 +391,16 @@ function renderError(msg) {
   setOutputTag("error", "tag-err");
 }
 
-function field(label, swatchClass, text) {
+function field(label, swatchClass, text, opts = {}) {
   if (!text) return "";
+  const tag = opts.tag
+    ? `<span class="uc-tag ${opts.tagClass || ""}">${opts.tag}</span>`
+    : "";
+  const desc = opts.desc ? `<div class="field-desc">${opts.desc}</div>` : "";
   return `
     <div class="field">
-      <div class="field-label"><span class="swatch ${swatchClass}"></span>${label}</div>
+      <div class="field-label"><span class="swatch ${swatchClass}"></span>${label}${tag}</div>
+      ${desc}
       <div class="field-text">${text}</div>
     </div>`;
 }
@@ -259,7 +408,8 @@ function field(label, swatchClass, text) {
 function renderOutput(out) {
   const conf = typeof out.confidence_score === "number"
     ? `<div class="field">
-        <div class="field-label">Confidence</div>
+        <div class="field-label">Confidence<span class="uc-tag uc-soft">optional</span></div>
+        <div class="field-desc">Model self-rated confidence (0–1). Lower when data is degraded or values are extreme.</div>
         <div class="confidence">
           <div class="bar"><span style="width:${Math.round(out.confidence_score * 100)}%"></span></div>
           <div class="confidence-val">${out.confidence_score.toFixed(2)}</div>
@@ -268,17 +418,28 @@ function renderOutput(out) {
     : "";
 
   $("#output-body").innerHTML =
-    field("Clinical explanation", "", out.clinical_explanation) +
-    field("Patient explanation", "p", out.patient_explanation) +
-    field("Suggested checks", "s", out.suggested_checks) +
-    field("Data quality feedback", "q", out.data_quality_feedback) +
+    `<div class="output-note">All five fields below are returned by a single <code>POST /interpret</code> call. UC1 and UC3 share the same LLM call — one for the clinician, one for the patient.</div>` +
+    field("Clinical explanation", "", out.clinical_explanation, {
+      tag: "UC1 · for clinician",
+      tagClass: "uc-1",
+      desc: "Pattern-based reading of the six indexes, 2–4 sentences. Professional language, non-diagnostic.",
+    }) +
+    field("Patient explanation", "p", out.patient_explanation, {
+      tag: "UC3 · for patient",
+      tagClass: "uc-3",
+      desc: "Plain English, 1–2 sentences, no medical jargon. Reassuring tone. Generated in the same LLM call as UC1.",
+    }) +
+    field("Suggested checks", "s", out.suggested_checks, {
+      desc: "Optional follow-ups a clinician may consider. Non-prescriptive (\"may verify…\", not \"should treat…\").",
+    }) +
+    field("Data quality feedback", "q", out.data_quality_feedback, {
+      desc: "Signal-quality note. If poor, the exam should be repeated rather than interpreted.",
+    }) +
     conf;
   setOutputTag("ready", "tag-ok");
 }
 
 async function runInterpret() {
-  const c = state.currentCase;
-  if (!c.enabled) return;
   if (!validateAll()) {
     renderError("Some input values are invalid — fix them before running.");
     return;
@@ -306,7 +467,7 @@ async function runInterpret() {
     }
     const data = await res.json();
     renderOutput(data);
-    $("#run-meta").innerHTML = `<span>Latency <b>${elapsed}</b> ms</span><span>Case <b>${c.id}</b></span>`;
+    $("#run-meta").innerHTML = `<span>Latency <b>${elapsed}</b> ms</span>`;
   } catch (e) {
     renderError(`Network error: ${escapeHtml(String(e))}`);
   } finally {
@@ -335,7 +496,8 @@ async function probeApi() {
   }
 }
 
-renderCases();
+renderUcs();
+renderPresetSelect();
 renderInput();
 clearOutput();
 $("#run-btn").addEventListener("click", runInterpret);

@@ -4,7 +4,11 @@
 /reports/
 
 # Generated eval artifacts
-eval_report.md
+eval_report*.md
+
+# Internal eval harness and tests (kept local, not in repo)
+/eval/
+/tests/
 
 # macOS
 .DS_Store

@@ -29,10 +29,10 @@
   <main class="layout">
     <section class="cases">
       <div class="section-head">
-        <h2>Sample cases</h2>
-        <span class="hint">Annex A · simulated data</span>
+        <h2>Use cases in PoC</h2>
+        <span class="hint">All return in a single <code>POST /interpret</code> call</span>
       </div>
-      <div class="case-grid" id="case-grid"></div>
+      <div class="case-grid case-grid-3" id="uc-grid"></div>
     </section>
 
     <section class="workspace">
@@ -40,11 +40,12 @@
         <div class="panel-head">
           <h3>Input</h3>
           <div class="panel-head-actions">
+            <select id="preset-select" class="preset-select" title="Pick a canonical case from Q&amp;A 080525"></select>
             <span class="tag tag-muted" id="json-status" title="JSON validity">valid</span>
-            <button class="btn-ghost" id="reset-btn" title="Reset to sample" type="button">
+            <button class="btn-ghost" id="reset-btn" title="Reset to selected preset" type="button">
               <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 3-6.7"/><path d="M3 4v5h5"/></svg>
             </button>
-            <span class="tag" id="case-label">Case 1 · Normal Pattern</span>
+            <span class="tag" id="case-label">Case 1 · Normal pattern</span>
           </div>
         </div>
         <pre class="json json-edit" id="input-json"></pre>
@@ -68,7 +69,7 @@
             <div class="empty-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
             </div>
-            <div>Run the interpretation to see clinical and patient-facing summaries.</div>
+            <div>Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.</div>
           </div>
         </div>
       </div>
@@ -76,9 +77,9 @@
   </main>
 
   <footer class="footbar">
-    <span>Teethan · UC1 Clinical Reasoning</span>
+    <span>Teethan · UC1 Clinical Reasoning + UC3 Patient Summary</span>
     <span class="sep">·</span>
-    <span>Pattern-based, non-diagnostic output</span>
+    <span>One <code>/interpret</code> call · pattern-based · non-diagnostic</span>
   </footer>
 
   <script src="/static/app.js"></script>
