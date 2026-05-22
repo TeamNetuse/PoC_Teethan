@@ -30,7 +30,7 @@
     <section class="cases">
       <div class="section-head">
         <h2>Use cases in PoC</h2>
-        <span class="hint">All return in a single <code>POST /interpret</code> call</span>
+        <span class="hint">UC1 + UC3 share <code>POST /interpret</code>; UC2 uses <code>POST /detect_patterns</code></span>
       </div>
       <div class="case-grid case-grid-3" id="uc-grid"></div>
     </section>
@@ -61,7 +61,7 @@
 
       <div class="panel panel-output" id="output-panel">
         <div class="panel-head">
-          <h3>Interpretation</h3>
+          <h3 id="output-title">Interpretation</h3>
           <span class="tag tag-muted" id="output-status">idle</span>
         </div>
         <div class="output-body" id="output-body">
@@ -69,7 +69,7 @@
             <div class="empty-icon" aria-hidden="true">
               <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
             </div>
-            <div>Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.</div>
+            <div id="output-empty-msg">Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.</div>
           </div>
         </div>
       </div>
@@ -77,9 +77,9 @@
   </main>
 
   <footer class="footbar">
-    <span>Teethan · UC1 Clinical Reasoning + UC3 Patient Summary</span>
+    <span>Teethan · UC1 Clinical Reasoning + UC2 Pattern Intelligence + UC3 Patient Summary</span>
     <span class="sep">·</span>
-    <span>One <code>/interpret</code> call · pattern-based · non-diagnostic</span>
+    <span><code>/interpret</code> &amp; <code>/detect_patterns</code> · pattern-based · non-diagnostic</span>
   </footer>
 
   <script src="/static/app.js"></script>

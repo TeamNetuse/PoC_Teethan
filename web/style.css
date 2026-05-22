@@ -454,3 +454,104 @@ h3 { font-size: 14px; color: var(--text); }
   padding: 24px 0 32px;
 }
 .footbar .sep { margin: 0 8px; opacity: 0.6; }
+
+/* ---- UC2 — Pattern Intelligence -------------------------------------- */
+
+.uc-tag.uc-2 { background: rgba(184,134,11,0.10); color: var(--warn); }
+
+.pattern-list {
+  display: flex; flex-direction: column; gap: 14px;
+}
+.pattern-card {
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  padding: 14px;
+  background: var(--surface);
+}
+.pattern-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  flex-wrap: wrap;
+}
+.pattern-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.pattern-pill {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.02em;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  color: var(--text-muted);
+  text-transform: uppercase;
+}
+.pattern-pill.severity-marked {
+  background: rgba(192,57,43,0.10);
+  color: var(--danger);
+}
+.pattern-pill.severity-borderline {
+  background: var(--warn-soft);
+  color: var(--warn);
+}
+.pattern-pill.side {
+  background: var(--accent-soft);
+  color: var(--accent-strong);
+  text-transform: none;
+  letter-spacing: 0;
+}
+.pattern-rationale {
+  font-size: 12px;
+  color: var(--text-muted);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  background: var(--surface-2);
+  border-radius: 4px;
+  padding: 6px 8px;
+  margin-bottom: 10px;
+  word-break: break-word;
+}
+.pattern-note {
+  font-size: 13px;
+  color: var(--text);
+  margin-bottom: 8px;
+}
+.pattern-checks {
+  font-size: 12.5px;
+  color: var(--text);
+  border-left: 2px solid var(--accent);
+  padding-left: 10px;
+  background: var(--accent-soft);
+  border-radius: 0 4px 4px 0;
+  padding: 8px 10px;
+}
+.pattern-checks-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--accent-strong);
+  text-transform: uppercase;
+  margin-bottom: 4px;
+}
+
+.uc2-summary {
+  font-size: 13px;
+  color: var(--text);
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  border-left: 3px solid var(--accent);
+  margin-bottom: 14px;
+}
+
+.uc2-quality-block {
+  font-size: 13px;
+  color: var(--warn);
+  background: var(--warn-soft);
+  border: 1px solid rgba(184,134,11,0.20);
+  border-radius: var(--radius-sm);
+  padding: 12px 14px;
+}

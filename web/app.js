@@ -1,27 +1,39 @@
-// Teethan PoC demo — UC1 and UC3 share a single /interpret call. UC2 is the next milestone.
+// Teethan PoC demo.
+// - UC1 + UC3: one /interpret call returns clinical + patient explanations.
+// - UC2: separate /detect_patterns endpoint — deterministic Python detector
+//        flags 3 PoC patterns (lateral asymmetry / overload / torsional
+//        behavior), LLM phrases the contextual notes per pattern.
 
 const UCS = [
   {
     id: "UC1",
     title: "Clinical Reasoning",
     desc: "Pattern-based bite interpretation for the clinician.",
+    endpoint: "/interpret",
+    runLabel: "Interpret",
     enabled: true,
   },
   {
     id: "UC2",
     title: "Pattern Intelligence",
     desc: "Hybrid detector flags Annex A patterns (asymmetry / overload / torsion).",
-    enabled: false,
-    lockedHint: "Hybrid: deterministic detector hint + LLM phrasing. In active development.",
-    milestone: "Coming soon",
+    endpoint: "/detect_patterns",
+    runLabel: "Detect patterns",
+    enabled: true,
   },
   {
     id: "UC3",
     title: "Patient-Friendly Summary",
     desc: "Plain-language summary for the patient — same LLM call as UC1.",
+    endpoint: "/interpret",
+    runLabel: "Interpret",
     enabled: true,
   },
 ];
+
+function getUC(id) {
+  return UCS.find((u) => u.id === id) || UCS[0];
+}
 
 // Canonical cases from Elinext Q&A 080525. Side comments mark the primary
 // pattern the model is expected to identify.
@@ -150,6 +162,7 @@ const CASE_PRESETS = [
 
 const state = {
   activeUC: "UC1",
+  lastRunUC: null,
   payload: null,
   presetId: CASE_PRESETS[0].id,
 };
@@ -190,12 +203,30 @@ function renderUcs() {
     `;
     if (u.enabled) {
       el.addEventListener("click", () => {
+        if (state.activeUC === u.id) return;
         state.activeUC = u.id;
         renderUcs();
+        applyActiveUC();
       });
     }
     grid.appendChild(el);
   }
+}
+
+function applyActiveUC() {
+  const u = getUC(state.activeUC);
+  const btn = $("#run-btn");
+  btn.querySelector("span").textContent = u.runLabel;
+  // UC1 and UC3 share /interpret, so a UC1↔UC3 toggle doesn't invalidate the
+  // current output. Switching to/from UC2 hits a different endpoint and
+  // returns a different shape — clear the output in that case.
+  const wasUC2 = state.lastRunUC === "UC2";
+  const goingUC2 = state.activeUC === "UC2";
+  if (wasUC2 !== goingUC2) clearOutput();
+  $("#output-title").textContent = goingUC2 ? "Pattern detection" : "Interpretation";
+  $("#output-empty-msg").innerHTML = goingUC2
+    ? `Run the detector to see <b>Annex A patterns</b> flagged from the six indexes.`
+    : `Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.`;
 }
 
 function getPreset(id) {
@@ -367,7 +398,7 @@ function clearOutput() {
       <div class="empty-icon">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
       </div>
-      <div>Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.</div>
+      <div id="output-empty-msg">Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.</div>
     </div>`;
   setOutputTag("idle", "tag-muted");
   $("#run-meta").textContent = "";
@@ -381,9 +412,11 @@ function setOutputTag(text, cls) {
 
 function setLoading(loading) {
   const btn = $("#run-btn");
+  const u = getUC(state.activeUC);
+  const busyLabel = state.activeUC === "UC2" ? "Detecting…" : "Interpreting…";
   btn.disabled = loading;
   btn.classList.toggle("loading", loading);
-  btn.querySelector("span").textContent = loading ? "Interpreting…" : "Interpret";
+  btn.querySelector("span").textContent = loading ? busyLabel : u.runLabel;
 }
 
 function renderError(msg) {
@@ -403,6 +436,91 @@ function field(label, swatchClass, text, opts = {}) {
       ${desc}
       <div class="field-text">${text}</div>
     </div>`;
+}
+
+function patternTitle(name) {
+  return {
+    lateral_asymmetry: "Lateral Asymmetry",
+    overload: "Overload",
+    torsional_behavior: "Torsional Behavior",
+  }[name] || name;
+}
+
+function renderUC2Output(data) {
+  const body = $("#output-body");
+  const parts = [];
+
+  parts.push(
+    `<div class="output-note">UC2 returns a deterministic list of multi-index patterns flagged by the Python detector, each paired with an LLM-written contextual note and non-prescriptive attention points. PoC scope: <b>lateral asymmetry</b>, <b>overload</b>, <b>torsional behavior</b>.</div>`
+  );
+
+  if (data.signal_quality_note) {
+    parts.push(
+      `<div class="uc2-quality-block"><b>Signal quality blocks detection.</b> ${escapeHtml(data.signal_quality_note)}</div>`
+    );
+    body.innerHTML = parts.join("");
+    setOutputTag("blocked", "tag-warn");
+    return;
+  }
+
+  if (!data.detected_patterns || data.detected_patterns.length === 0) {
+    parts.push(
+      `<div class="empty"><div class="empty-icon">${checkSvg()}</div><div>${escapeHtml(data.summary || "No patterns of clinical attention were detected within the PoC scope.")}</div></div>`
+    );
+    body.innerHTML = parts.join("");
+    setOutputTag("no patterns", "tag-muted");
+    return;
+  }
+
+  if (data.summary) {
+    parts.push(
+      `<div class="uc2-summary"><b>Summary.</b> ${escapeHtml(data.summary)}</div>`
+    );
+  }
+
+  parts.push(`<div class="pattern-list">`);
+  for (const p of data.detected_patterns) {
+    const sidePill = p.side
+      ? `<span class="pattern-pill side">${escapeHtml(p.side)}</span>`
+      : "";
+    const sevClass = p.severity === "marked" ? "severity-marked" : "severity-borderline";
+    parts.push(`
+      <div class="pattern-card">
+        <div class="pattern-card-head">
+          <div class="pattern-name">${escapeHtml(p.label || patternTitle(p.name))}</div>
+          <span class="pattern-pill ${sevClass}">${escapeHtml(p.severity)}</span>
+          ${sidePill}
+          <span class="pattern-pill" title="Indexes that triggered the rule">${escapeHtml((p.involved_indexes || []).join(", "))}</span>
+        </div>
+        <div class="pattern-rationale" title="Deterministic detector output">${escapeHtml(p.rationale)}</div>
+        <div class="pattern-note">${escapeHtml(p.clinical_note)}</div>
+        <div class="pattern-checks">
+          <div class="pattern-checks-label">May verify</div>
+          <div>${escapeHtml(p.attention_points)}</div>
+        </div>
+      </div>
+    `);
+  }
+  parts.push(`</div>`);
+
+  if (typeof data.confidence_score === "number") {
+    parts.push(`
+      <div class="field" style="margin-top:14px;">
+        <div class="field-label">Confidence<span class="uc-tag uc-soft">optional</span></div>
+        <div class="confidence">
+          <div class="bar"><span style="width:${Math.round(data.confidence_score * 100)}%"></span></div>
+          <div class="confidence-val">${data.confidence_score.toFixed(2)}</div>
+        </div>
+      </div>
+    `);
+  }
+
+  body.innerHTML = parts.join("");
+  setOutputTag("ready", "tag-ok");
+}
+
+function checkSvg() {
+  return `<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/></svg>`;
 }
 
 function renderOutput(out) {
@@ -444,16 +562,18 @@ async function runInterpret() {
     renderError("Some input values are invalid — fix them before running.");
     return;
   }
+  const uc = getUC(state.activeUC);
   const payloadText = JSON.stringify(state.payload);
   setLoading(true);
   setOutputTag("running…", "tag-muted");
+  const busyLabel = state.activeUC === "UC2" ? "Running the detector…" : "Asking the model…";
   $("#output-body").innerHTML = `<div class="empty"><div class="empty-icon">
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M3 12h3M18 12h3M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
-  </div><div>Asking the model…</div></div>`;
+  </div><div>${busyLabel}</div></div>`;
 
   const t0 = performance.now();
   try {
-    const res = await fetch("/interpret", {
+    const res = await fetch(uc.endpoint, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: payloadText,
@@ -466,8 +586,13 @@ async function runInterpret() {
       return;
     }
     const data = await res.json();
-    renderOutput(data);
-    $("#run-meta").innerHTML = `<span>Latency <b>${elapsed}</b> ms</span>`;
+    if (state.activeUC === "UC2") {
+      renderUC2Output(data);
+    } else {
+      renderOutput(data);
+    }
+    state.lastRunUC = state.activeUC;
+    $("#run-meta").innerHTML = `<span>Latency <b>${elapsed}</b> ms</span><span><code>${uc.endpoint}</code></span>`;
   } catch (e) {
     renderError(`Network error: ${escapeHtml(String(e))}`);
   } finally {
@@ -500,6 +625,7 @@ renderUcs();
 renderPresetSelect();
 renderInput();
 clearOutput();
+applyActiveUC();
 $("#run-btn").addEventListener("click", runInterpret);
 $("#reset-btn").addEventListener("click", () => { renderInput(); clearOutput(); });
 probeApi();
