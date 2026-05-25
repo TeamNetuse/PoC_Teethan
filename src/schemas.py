@@ -3,6 +3,10 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
+PatternName = Literal["lateral_asymmetry", "overload", "torsional_behavior"]
+PatternSide = Literal["left", "right", "mixed"]
+PatternSeverity = Literal["borderline", "marked"]
+
 
 class Indexes(BaseModel):
     model_config = ConfigDict(extra="forbid")
@@ -60,3 +64,90 @@ class InterpretationOutput(BaseModel):
         le=1.0,
         description="Optional self-assessed confidence in the interpretation, 0.0 to 1.0.",
     )
+
+
+# ---------------------------------------------------------------------------
+# UC2 — Pattern Intelligence
+# ---------------------------------------------------------------------------
+
+
+class PatternLLMNote(BaseModel):
+    """Structured slot the LLM fills for each pattern that the deterministic
+    detector has already flagged. Joined with the detector facts to produce
+    a DetectedPattern in the API response."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    name: PatternName = Field(
+        description="Echo back the canonical pattern name from the hint."
+    )
+    clinical_note: str = Field(
+        description=(
+            "1-3 sentences. Contextual, non-prescriptive interpretation of the "
+            "pattern in relation to the involved indexes. Evidence-aligned "
+            "language ('this suggests…', 'often seen when…'). No diagnosis, no "
+            "treatment, no causal claims."
+        )
+    )
+    attention_points: str = Field(
+        description=(
+            "1-2 short bullets separated by '. '. Areas a clinician MAY want "
+            "to examine more closely. Non-prescriptive ('may verify…', "
+            "'could compare with…')."
+        )
+    )
+
+
+class PatternLLMResponse(BaseModel):
+    """Raw shape the LLM returns for UC2; merged with detector output before
+    being sent to the API consumer."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    notes: list[PatternLLMNote]
+    summary: Optional[str] = Field(
+        default=None,
+        description=(
+            "1-2 sentences synthesising the picture when more than one pattern "
+            "fires. Empty/null when only a single pattern is present."
+        ),
+    )
+    confidence_score: Optional[float] = Field(
+        default=None, ge=0.0, le=1.0
+    )
+
+
+class DetectedPattern(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    name: PatternName
+    label: str
+    side: Optional[PatternSide] = None
+    severity: PatternSeverity
+    involved_indexes: list[str]
+    rationale: str = Field(
+        description="Deterministic, machine-generated. Cites the index "
+        "values that breached the customer-confirmed normal range."
+    )
+    clinical_note: str = Field(
+        description="LLM-generated contextual explanation."
+    )
+    attention_points: str = Field(
+        description="LLM-generated non-prescriptive follow-up areas."
+    )
+
+
+class PatternDetectionOutput(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    detected_patterns: list[DetectedPattern]
+    summary: Optional[str] = None
+    signal_quality_note: Optional[str] = Field(
+        default=None,
+        description=(
+            "Non-empty when signal quality blocks deterministic detection "
+            "(noise_level=high or signal_drop). When present, detected_patterns "
+            "is empty and the LLM is not called."
+        ),
+    )
+    confidence_score: Optional[float] = Field(default=None, ge=0.0, le=1.0)
