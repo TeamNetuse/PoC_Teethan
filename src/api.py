@@ -12,14 +12,36 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from src.llm import explain_patterns, get_provider, interpret
-from src.patterns import detect_all
+from src.guardrails.judge import (
+    is_judge_enabled,
+    items_from_interpretation,
+    items_from_pattern_detection,
+    llm_judge,
+)
+from src.guardrails.policy import (
+    apply_interpretation_policy,
+    apply_pattern_detection_policy,
+)
+from src.guardrails.validate import (
+    Violation,
+    scan_interpretation,
+    scan_pattern_detection,
+)
+from src.llm import (
+    explain_patterns,
+    get_provider,
+    interpret,
+    regenerate_interpretation,
+    regenerate_pattern_explanations,
+)
+from src.patterns import PatternHit, detect_all
 from src.patterns.registry import signal_quality_blocks_detection
 from src.schemas import (
     DetectedPattern,
     ExamInput,
     InterpretationOutput,
     PatternDetectionOutput,
+    PatternLLMResponse,
 )
 
 logging.basicConfig(
@@ -68,6 +90,22 @@ async def interpret_endpoint(exam: ExamInput, request: Request) -> Interpretatio
         )
         raise HTTPException(status_code=502, detail="LLM upstream error") from e
 
+    # ---- Guardrails ------------------------------------------------------
+    initial_output = result.output
+    layer1 = scan_interpretation(initial_output)
+    layer2 = llm_judge(items_from_interpretation(initial_output)) if is_judge_enabled() else []
+    initial_violations = layer1 + layer2
+
+    def _regenerate(critical_violations: list[Violation]) -> InterpretationOutput:
+        regen = regenerate_interpretation(exam, initial_output, critical_violations)
+        return regen.output
+
+    final_output, policy_log = apply_interpretation_policy(
+        initial_output,
+        initial_violations,
+        regenerate_fn=_regenerate,
+    )
+
     latency_ms = int((time.monotonic() - started) * 1000)
     log_event(
         event="interpretation",
@@ -80,9 +118,13 @@ async def interpret_endpoint(exam: ExamInput, request: Request) -> Interpretatio
         output_tokens=result.output_tokens,
         cache_creation_input_tokens=result.cache_creation_input_tokens,
         cache_read_input_tokens=result.cache_read_input_tokens,
+        judge_enabled=is_judge_enabled(),
+        layer1_violations=len(layer1),
+        layer2_violations=len(layer2),
+        **policy_log.as_dict(),
     )
 
-    return result.output
+    return final_output
 
 
 @app.post("/detect_patterns", response_model=PatternDetectionOutput)
@@ -131,7 +173,7 @@ async def detect_patterns_endpoint(
         )
         return PatternDetectionOutput(
             detected_patterns=[],
-            summary="No patterns of clinical attention were detected within the PoC scope (lateral asymmetry, overload, torsional behavior).",
+            summary="No patterns of clinical attention were detected.",
             signal_quality_note=None,
             confidence_score=None,
         )
@@ -150,7 +192,55 @@ async def detect_patterns_endpoint(
         )
         raise HTTPException(status_code=502, detail="LLM upstream error") from e
 
-    notes_by_name = {n.name: n for n in llm_result.output.notes}
+    initial_output = _merge_uc2(hits, llm_result.output)
+
+    # ---- Guardrails ------------------------------------------------------
+    layer1 = scan_pattern_detection(initial_output)
+    layer2 = llm_judge(items_from_pattern_detection(initial_output)) if is_judge_enabled() else []
+    initial_violations = layer1 + layer2
+
+    def _regenerate(critical_violations: list[Violation]) -> PatternDetectionOutput:
+        regen = regenerate_pattern_explanations(
+            exam, hits, llm_result.output, critical_violations
+        )
+        return _merge_uc2(hits, regen.output)
+
+    final_output, policy_log = apply_pattern_detection_policy(
+        initial_output,
+        initial_violations,
+        regenerate_fn=_regenerate,
+    )
+
+    latency_ms = int((time.monotonic() - started) * 1000)
+    log_event(
+        event="pattern_detection",
+        request_id=request_id,
+        exam_id=exam.exam_id,
+        provider=llm_result.provider,
+        model=llm_result.model,
+        latency_ms=latency_ms,
+        detected_count=len(final_output.detected_patterns),
+        detected_names=[d.name for d in final_output.detected_patterns],
+        input_tokens=llm_result.input_tokens,
+        output_tokens=llm_result.output_tokens,
+        cache_creation_input_tokens=llm_result.cache_creation_input_tokens,
+        cache_read_input_tokens=llm_result.cache_read_input_tokens,
+        judge_enabled=is_judge_enabled(),
+        layer1_violations=len(layer1),
+        layer2_violations=len(layer2),
+        **policy_log.as_dict(),
+    )
+
+    return final_output
+
+
+def _merge_uc2(
+    hits: list[PatternHit], llm_resp: PatternLLMResponse
+) -> PatternDetectionOutput:
+    """Merge deterministic detector hits with LLM-written notes into the
+    final UC2 response. Raises HTTPException 502 if LLM dropped a hit
+    name. Used both for the primary call and after regenerate."""
+    notes_by_name = {n.name: n for n in llm_resp.notes}
     detected: list[DetectedPattern] = []
     for hit in hits:
         note = notes_by_name.get(hit.name)
@@ -171,26 +261,9 @@ async def detect_patterns_endpoint(
                 attention_points=note.attention_points,
             )
         )
-
-    latency_ms = int((time.monotonic() - started) * 1000)
-    log_event(
-        event="pattern_detection",
-        request_id=request_id,
-        exam_id=exam.exam_id,
-        provider=llm_result.provider,
-        model=llm_result.model,
-        latency_ms=latency_ms,
-        detected_count=len(detected),
-        detected_names=[d.name for d in detected],
-        input_tokens=llm_result.input_tokens,
-        output_tokens=llm_result.output_tokens,
-        cache_creation_input_tokens=llm_result.cache_creation_input_tokens,
-        cache_read_input_tokens=llm_result.cache_read_input_tokens,
-    )
-
     return PatternDetectionOutput(
         detected_patterns=detected,
-        summary=llm_result.output.summary if len(detected) > 1 else None,
+        summary=llm_resp.summary if len(detected) > 1 else None,
         signal_quality_note=None,
-        confidence_score=llm_result.output.confidence_score,
+        confidence_score=llm_resp.confidence_score,
     )
