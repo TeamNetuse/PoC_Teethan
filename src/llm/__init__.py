@@ -77,3 +77,53 @@ def explain_patterns(
     raise ValueError(
         f"Unknown LLM_PROVIDER {chosen!r}. Supported: 'openai', 'anthropic'."
     )
+
+
+def regenerate_interpretation(
+    exam: ExamInput,
+    prev_output: InterpretationOutput,
+    violations: list,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+) -> InferenceResult:
+    """Re-run UC1/UC3 with a stricter user-message citing the violations.
+    Used by the guardrail policy when Layer 1 or Layer 2 flag critical
+    issues in the primary output."""
+    chosen = (provider or get_provider()).lower()
+
+    if chosen == "openai":
+        from src.llm.openai_client import regenerate_interpretation as _re
+        return _re(exam, prev_output, violations, model=model)
+
+    if chosen == "anthropic":
+        from src.llm.anthropic_client import regenerate_interpretation as _re
+        return _re(exam, prev_output, violations, model=model)
+
+    raise ValueError(
+        f"Unknown LLM_PROVIDER {chosen!r}. Supported: 'openai', 'anthropic'."
+    )
+
+
+def regenerate_pattern_explanations(
+    exam: ExamInput,
+    hits: list[PatternHit],
+    prev_response,
+    violations: list,
+    provider: Optional[str] = None,
+    model: Optional[str] = None,
+) -> PatternLLMResult:
+    """Re-run UC2 LLM phrasing with a stricter user-message citing the
+    violations. Detector facts (hits) are unchanged."""
+    chosen = (provider or get_provider()).lower()
+
+    if chosen == "openai":
+        from src.llm.openai_client import regenerate_pattern_explanations as _re
+        return _re(exam, hits, prev_response, violations, model=model)
+
+    if chosen == "anthropic":
+        from src.llm.anthropic_client import regenerate_pattern_explanations as _re
+        return _re(exam, hits, prev_response, violations, model=model)
+
+    raise ValueError(
+        f"Unknown LLM_PROVIDER {chosen!r}. Supported: 'openai', 'anthropic'."
+    )

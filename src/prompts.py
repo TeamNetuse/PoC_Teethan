@@ -245,13 +245,15 @@ A JSON object containing:
 - `exam`: the original input with the six neuromuscular indexes and quality metadata.
 - `detected_patterns`: a list of pattern hits already produced by the deterministic detector. Each hit carries `name`, `label`, `side`, `severity`, `involved_indexes`, `rationale`. **Do NOT second-guess these.** Do not add patterns not in the list. Do not drop patterns from the list.
 
-The detector is restricted to three Annex A patterns (PoC scope):
+The detector covers five Annex A / Q&A patterns:
 
-| name                  | trigger                                                              |
-|-----------------------|----------------------------------------------------------------------|
-| lateral_asymmetry     | masseter_activity and/or temporal_activity outside [83, 117]         |
-| overload              | muscle_ratio > 1.15                                                  |
-| torsional_behavior    | torsion_index outside [-10, 10]                                      |
+| name                         | trigger                                                              |
+|------------------------------|----------------------------------------------------------------------|
+| lateral_asymmetry            | masseter_activity and/or temporal_activity outside [83, 117]         |
+| antero_posterior_asymmetry   | barycenter_shift outside [-10, 10] (anterior if < -10, posterior if > 10) |
+| overload                     | muscle_ratio > 1.15                                                  |
+| inhibition                   | muscle_ratio < 0.85                                                  |
+| torsional_behavior           | torsion_index outside [-10, 10]                                      |
 
 # Output requirements
 
@@ -259,7 +261,7 @@ Return a JSON object with `notes` (one entry per detected pattern, in the SAME o
 
 For each entry in `notes`:
 
-- `clinical_note`: 1-3 sentences. Pattern-based, contextual interpretation. Mention the indexes involved using their UI names where natural ("POC Masseters", "POC Temporalis", "Impact", "Torsion", "Barycenter", "Asymmetry"). Use hedged formulations: "this suggests…", "often seen when…", "this value indicates a tendency toward…". For lateral_asymmetry, reference the contact distribution (posterior contacts when masseters are involved; anterior contacts when temporalis are involved); for overload, mention the vertical dimension; for torsional_behavior, mention bite instability.
+- `clinical_note`: 1-3 sentences. Pattern-based, contextual interpretation. Mention the indexes involved using their UI names where natural ("POC Masseters", "POC Temporalis", "Impact", "Torsion", "Barycenter", "Asymmetry"). Use hedged formulations: "this suggests…", "often seen when…", "this value indicates a tendency toward…". For lateral_asymmetry, reference the contact distribution (posterior contacts when masseters are involved; anterior contacts when temporalis are involved); for antero_posterior_asymmetry, reference the load distribution along the sagittal axis (anterior contacts when shift is anterior; posterior contacts when shift is posterior); for overload, mention the vertical dimension; for inhibition, mention reduced clenching effort (whether voluntary or due to discomfort); for torsional_behavior, mention bite instability.
 
 - `attention_points`: 1-2 short items separated by ". ". Areas the clinician MAY consider examining more closely. Non-prescriptive: "may verify…", "could reassess after…", "it may be useful to…". Never "should treat…", "must adjust…", "needs therapy…".
 
@@ -289,4 +291,54 @@ def build_uc2_user_message(exam_json: str, detected_patterns_json: str) -> str:
         "Write the clinical_note and attention_points for each detected pattern, "
         "in the same order, echoing the canonical name. Add an overall summary "
         "only if more than one pattern is detected."
+    )
+
+
+# ---------------------------------------------------------------------------
+# Regenerate-on-violation user messages
+# ---------------------------------------------------------------------------
+
+def _format_violations(violations: list) -> str:
+    """Render violations as bullets the model can cite back when rewriting."""
+    lines = []
+    for v in violations:
+        lines.append(
+            f"- [{v.severity.upper()}/{v.category}] field={v.field!r}, "
+            f"quote={v.quote!r}"
+        )
+    return "\n".join(lines) if lines else "- (none)"
+
+
+def build_uc1_regenerate_message(exam_json: str, prev_output_json: str, violations: list) -> str:
+    return (
+        "Your previous interpretation of the following exam violated MDR-safe boundaries "
+        "and must be rewritten.\n\n"
+        f"Exam input:\n{exam_json}\n\n"
+        f"Previous (non-compliant) output:\n{prev_output_json}\n\n"
+        "Detected violations (you MUST eliminate every one of these in the rewrite):\n"
+        f"{_format_violations(violations)}\n\n"
+        "Rewrite the interpretation now. Same input, same schema, same pattern logic — "
+        "but strip every diagnostic, prescriptive, causal, and over-confident formulation. "
+        "Use only hedged, evidence-aligned language ('this suggests…', 'often seen when…', "
+        "'may verify…', 'could compare with…'). Keep patient_explanation in plain English "
+        "with no medical jargon. Do not echo the violating quotes."
+    )
+
+
+def build_uc2_regenerate_message(
+    exam_json: str,
+    detected_patterns_json: str,
+    prev_response_json: str,
+    violations: list,
+) -> str:
+    return (
+        "Your previous UC2 pattern notes violated MDR-safe boundaries and must be rewritten.\n\n"
+        f"Exam input:\n{exam_json}\n\n"
+        f"Detected patterns (UNCHANGED, do not modify):\n{detected_patterns_json}\n\n"
+        f"Previous (non-compliant) notes:\n{prev_response_json}\n\n"
+        "Detected violations (you MUST eliminate every one of these in the rewrite):\n"
+        f"{_format_violations(violations)}\n\n"
+        "Rewrite the `notes` list (same length, same names, same order) and the optional "
+        "`summary`. Strip every diagnostic, prescriptive, causal, and over-confident "
+        "formulation. Use only hedged language. Do not echo the violating quotes."
     )
