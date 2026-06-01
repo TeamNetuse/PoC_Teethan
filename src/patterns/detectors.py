@@ -1,9 +1,9 @@
 """UC2 — Pattern Intelligence & Early Pattern Detection.
 
-PoC scope (per Teethan_Milestones_POC.md): three Annex A patterns —
-lateral asymmetry, overload, torsional behavior. Each detector is a pure
-function over (Indexes, Quality) and returns Optional[PatternHit]. Adding a
-fourth pattern is one new function + one append in registry.py.
+Annex A / Q&A 080525 patterns covered: lateral asymmetry, antero-posterior
+asymmetry, overload, inhibition, torsional behavior. Each detector is a
+pure function over (Indexes, Quality) and returns Optional[PatternHit].
+Adding a new pattern is one new function + one append in registry.py.
 
 Detection thresholds come from Elinext_Q_A_080525.md (the customer-confirmed
 ranges). Detectors only mark deterministic facts; the LLM (called separately
@@ -15,7 +15,7 @@ from typing import Literal, Optional
 
 from src.schemas import Indexes, Quality
 
-Side = Literal["left", "right", "mixed"]
+Side = Literal["left", "right", "mixed", "anterior", "posterior"]
 Severity = Literal["borderline", "marked"]
 
 
@@ -26,6 +26,7 @@ NORMAL_MUSCLE_HIGH = 117.0
 NORMAL_MUSCLE_RATIO_LOW = 0.85
 NORMAL_MUSCLE_RATIO_HIGH = 1.15
 NORMAL_TORSION_ABS = 10.0
+NORMAL_BARYCENTER_ABS = 10.0
 
 
 @dataclass(frozen=True)
@@ -115,11 +116,11 @@ def detect_lateral_asymmetry(
 
 
 def detect_overload(indexes: Indexes, quality: Quality) -> Optional[PatternHit]:
-    """CASE 4 — Overload pattern (PoC scope).
+    """CASE 4 — Overload pattern.
 
     Rule (Q&A § Q2): muscle_ratio > 1.15 → increased muscular contraction.
-    Inhibition (muscle_ratio < 0.85) is intentionally out of PoC scope and
-    can be added later as detect_inhibition() — see registry.py.
+    Inhibition (muscle_ratio < 0.85) is its own detector — see
+    detect_inhibition below.
     """
     ratio = indexes.muscle_ratio
     if ratio <= NORMAL_MUSCLE_RATIO_HIGH:
@@ -135,6 +136,31 @@ def detect_overload(indexes: Indexes, quality: Quality) -> Optional[PatternHit]:
         rationale=(
             f"muscle_ratio={ratio:g} above {NORMAL_MUSCLE_RATIO_HIGH:g} "
             f"(overall muscle activation elevated)."
+        ),
+    )
+
+
+def detect_inhibition(indexes: Indexes, quality: Quality) -> Optional[PatternHit]:
+    """CASE 4B — Inhibition pattern.
+
+    Rule (Q&A § Q2): muscle_ratio < 0.85 → decreased muscular contraction.
+    Severity threshold mirrors detect_overload (deviation > 0.35 from the
+    nearest normal bound = marked): muscle_ratio < 0.5 → marked.
+    """
+    ratio = indexes.muscle_ratio
+    if ratio >= NORMAL_MUSCLE_RATIO_LOW:
+        return None
+
+    severity: Severity = "marked" if ratio < 0.5 else "borderline"
+    return PatternHit(
+        name="inhibition",
+        label="Inhibition",
+        side=None,
+        severity=severity,
+        involved_indexes=["muscle_ratio"],
+        rationale=(
+            f"muscle_ratio={ratio:g} below {NORMAL_MUSCLE_RATIO_LOW:g} "
+            f"(overall muscle activation reduced)."
         ),
     )
 
@@ -163,5 +189,37 @@ def detect_torsional_behavior(
         rationale=(
             f"torsion_index={torsion:g} outside [{-NORMAL_TORSION_ABS:g}, "
             f"{NORMAL_TORSION_ABS:g}] ({side}-sided rotational pattern)."
+        ),
+    )
+
+
+def detect_antero_posterior_asymmetry(
+    indexes: Indexes, quality: Quality
+) -> Optional[PatternHit]:
+    """CASE 2.1 — Antero-posterior Asymmetry.
+
+    Rule (Q&A § Q2):
+      - barycenter_shift < -10 → anterior shift.
+      - barycenter_shift > 10  → posterior shift.
+    Severity: deviation from the nearest normal bound > 15 → marked.
+    Tuned against canonical cases: Case 2.1 (-15.52, deviation 5.52) → borderline;
+    Case 2.1A (32.72, deviation 22.72) → marked.
+    """
+    shift = indexes.barycenter_shift
+    if -NORMAL_BARYCENTER_ABS <= shift <= NORMAL_BARYCENTER_ABS:
+        return None
+
+    side: Side = "posterior" if shift > 0 else "anterior"
+    deviation = abs(shift) - NORMAL_BARYCENTER_ABS
+    severity: Severity = "marked" if deviation > 15.0 else "borderline"
+    return PatternHit(
+        name="antero_posterior_asymmetry",
+        label="Antero-posterior Asymmetry",
+        side=side,
+        severity=severity,
+        involved_indexes=["barycenter_shift"],
+        rationale=(
+            f"barycenter_shift={shift:g} outside [{-NORMAL_BARYCENTER_ABS:g}, "
+            f"{NORMAL_BARYCENTER_ABS:g}] ({side} shift)."
         ),
     )

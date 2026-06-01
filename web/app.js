@@ -1,8 +1,9 @@
 // Teethan PoC demo.
 // - UC1 + UC3: one /interpret call returns clinical + patient explanations.
 // - UC2: separate /detect_patterns endpoint — deterministic Python detector
-//        flags 3 PoC patterns (lateral asymmetry / overload / torsional
-//        behavior), LLM phrases the contextual notes per pattern.
+//        flags 5 Annex A / Q&A patterns (lateral asymmetry, antero-posterior
+//        asymmetry, overload, inhibition, torsional behavior), LLM phrases
+//        the contextual notes per pattern.
 
 const UCS = [
   {
@@ -16,7 +17,7 @@ const UCS = [
   {
     id: "UC2",
     title: "Pattern Intelligence",
-    desc: "Hybrid detector flags Annex A patterns (asymmetry / overload / torsion).",
+    desc: "Hybrid detector flags Annex A patterns (lateral & AP asymmetry, overload, inhibition, torsion).",
     endpoint: "/detect_patterns",
     runLabel: "Detect patterns",
     enabled: true,
@@ -213,6 +214,12 @@ function renderUcs() {
   }
 }
 
+function emptyMessageFor(uc) {
+  return uc === "UC2"
+    ? `Press <b>Detect patterns</b> to check this exam against 5 multi-index pattern rules.`
+    : `Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.`;
+}
+
 function applyActiveUC() {
   const u = getUC(state.activeUC);
   const btn = $("#run-btn");
@@ -224,9 +231,7 @@ function applyActiveUC() {
   const goingUC2 = state.activeUC === "UC2";
   if (wasUC2 !== goingUC2) clearOutput();
   $("#output-title").textContent = goingUC2 ? "Pattern detection" : "Interpretation";
-  $("#output-empty-msg").innerHTML = goingUC2
-    ? `Run the detector to see <b>Annex A patterns</b> flagged from the six indexes.`
-    : `Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.`;
+  $("#output-empty-msg").innerHTML = emptyMessageFor(state.activeUC);
 }
 
 function getPreset(id) {
@@ -398,7 +403,7 @@ function clearOutput() {
       <div class="empty-icon">
         <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9"/><path d="M12 8v4l3 2"/></svg>
       </div>
-      <div id="output-empty-msg">Run the interpretation to see <b>clinical (UC1)</b> and <b>patient (UC3)</b> summaries.</div>
+      <div id="output-empty-msg">${emptyMessageFor(state.activeUC)}</div>
     </div>`;
   setOutputTag("idle", "tag-muted");
   $("#run-meta").textContent = "";
@@ -441,18 +446,26 @@ function field(label, swatchClass, text, opts = {}) {
 function patternTitle(name) {
   return {
     lateral_asymmetry: "Lateral Asymmetry",
+    antero_posterior_asymmetry: "Antero-posterior Asymmetry",
     overload: "Overload",
+    inhibition: "Inhibition",
     torsional_behavior: "Torsional Behavior",
   }[name] || name;
 }
 
+// Display order for the "all in range" checklist when no patterns fire.
+// Mirrors src/patterns/registry.py::DETECTORS so the UI matches the backend.
+const MONITORED_PATTERNS = [
+  "lateral_asymmetry",
+  "antero_posterior_asymmetry",
+  "overload",
+  "inhibition",
+  "torsional_behavior",
+];
+
 function renderUC2Output(data) {
   const body = $("#output-body");
   const parts = [];
-
-  parts.push(
-    `<div class="output-note">UC2 returns a deterministic list of multi-index patterns flagged by the Python detector, each paired with an LLM-written contextual note and non-prescriptive attention points. PoC scope: <b>lateral asymmetry</b>, <b>overload</b>, <b>torsional behavior</b>.</div>`
-  );
 
   if (data.signal_quality_note) {
     parts.push(
@@ -464,11 +477,26 @@ function renderUC2Output(data) {
   }
 
   if (!data.detected_patterns || data.detected_patterns.length === 0) {
-    parts.push(
-      `<div class="empty"><div class="empty-icon">${checkSvg()}</div><div>${escapeHtml(data.summary || "No patterns of clinical attention were detected within the PoC scope.")}</div></div>`
-    );
+    const items = MONITORED_PATTERNS.map((n) => `
+      <div class="checklist-row">
+        <span class="checklist-name">${escapeHtml(patternTitle(n))}</span>
+        <span class="pattern-pill in-range">in range</span>
+      </div>
+    `).join("");
+    parts.push(`
+      <div class="uc2-no-patterns">
+        <div class="uc2-no-patterns-head">
+          <span class="check-icon">${checkSvg()}</span>
+          <div>
+            <div class="uc2-no-patterns-title">No patterns flagged</div>
+            <div class="uc2-no-patterns-sub">All ${MONITORED_PATTERNS.length} monitored patterns are within customer-confirmed ranges.</div>
+          </div>
+        </div>
+        <div class="uc2-checklist">${items}</div>
+      </div>
+    `);
     body.innerHTML = parts.join("");
-    setOutputTag("no patterns", "tag-muted");
+    setOutputTag("no patterns", "tag-ok");
     return;
   }
 

@@ -3,8 +3,14 @@ from typing import Literal, Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
-PatternName = Literal["lateral_asymmetry", "overload", "torsional_behavior"]
-PatternSide = Literal["left", "right", "mixed"]
+PatternName = Literal[
+    "lateral_asymmetry",
+    "antero_posterior_asymmetry",
+    "overload",
+    "inhibition",
+    "torsional_behavior",
+]
+PatternSide = Literal["left", "right", "mixed", "anterior", "posterior"]
 PatternSeverity = Literal["borderline", "marked"]
 
 

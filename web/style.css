@@ -555,3 +555,59 @@ h3 { font-size: 14px; color: var(--text); }
   border-radius: var(--radius-sm);
   padding: 12px 14px;
 }
+
+.pattern-pill.in-range {
+  background: rgba(47,158,108,0.10);
+  color: var(--ok);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.uc2-no-patterns {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+}
+.uc2-no-patterns-head {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  color: var(--ok);
+}
+.uc2-no-patterns-head .check-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: rgba(47,158,108,0.10);
+}
+.uc2-no-patterns-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+.uc2-no-patterns-sub {
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.uc2-checklist {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  background: var(--surface-2);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+}
+.checklist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--text);
+  padding: 2px 0;
+}
+.checklist-name {
+  font-weight: 500;
+}

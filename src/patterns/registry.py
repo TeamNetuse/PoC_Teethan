@@ -3,10 +3,10 @@
 Adding a new pattern is a two-step change:
 
     # 1. Write the detector in src/patterns/detectors.py
-    def detect_inhibition(indexes, quality) -> Optional[PatternHit]: ...
+    def detect_my_pattern(indexes, quality) -> Optional[PatternHit]: ...
 
     # 2. Append it to DETECTORS below.
-    DETECTORS.append(detect_inhibition)
+    DETECTORS.append(detect_my_pattern)
 
 The detector list is mutable so tests can also register stub detectors at
 runtime (see tests/test_patterns.py::test_registry_is_extensible).
@@ -16,6 +16,8 @@ from typing import Callable, Optional
 
 from src.patterns.detectors import (
     PatternHit,
+    detect_antero_posterior_asymmetry,
+    detect_inhibition,
     detect_lateral_asymmetry,
     detect_overload,
     detect_torsional_behavior,
@@ -27,7 +29,9 @@ Detector = Callable[[Indexes, Quality], Optional[PatternHit]]
 
 DETECTORS: list[Detector] = [
     detect_lateral_asymmetry,
+    detect_antero_posterior_asymmetry,
     detect_overload,
+    detect_inhibition,
     detect_torsional_behavior,
 ]
 
