@@ -93,15 +93,12 @@ pytest
 | **Env file** | `/etc/teethan-poc.env` (root:root, `chmod 600`) |
 | **Service** | `teethan-poc` (systemd, auto-restart on failure) |
 | **Reverse proxy** | Caddy — `https://teethan-poc.teethan.com` → `127.0.0.1:8000` |
-| **CI** | GitHub Actions on `ubuntu-latest` (lint + test) |
-| **CD** | Self-hosted runner on the EC2 (deploy after CI passes) |
+| **CD** | Self-hosted runner on the EC2 (deploy on push to `dev`) |
 
-### CI/CD flow
+### Deploy flow
 
 ```
-Push to dev → CI (GitHub-hosted: lint + test)
-                   ↓ on success
-              Deploy (self-hosted runner on EC2: git pull → pip install → restart → health check)
+Push to dev → Deploy (self-hosted runner on EC2: git pull → pip install → restart → health check)
 ```
 
 ### First-time setup
@@ -171,8 +168,8 @@ RUNNER_TOKEN=Axxx... bash /opt/teethan-poc/app/scripts/setup-runner.sh
 
 #### 4. Verify the pipeline
 
-Push a small change to `dev` and watch the CI → Deploy flow in the Actions tab.
-The first deploy will write `/etc/teethan-poc.env` from the GitHub Secrets you configured.
+Push a small change to `dev` and watch the deploy in the Actions tab.
+The first deploy will write `/etc/teethan-poc.env` from the `DEPLOY_ENV` secret.
 
 ### Find the Caddy config
 
@@ -189,7 +186,7 @@ cat /etc/caddy/Caddyfile
 
 The Caddy config should contain `reverse_proxy localhost:8000` or similar. No changes needed for this deployment.
 
-### Manual deploy (without CI/CD)
+### Manual deploy (without the runner)
 
 ```bash
 sudo su

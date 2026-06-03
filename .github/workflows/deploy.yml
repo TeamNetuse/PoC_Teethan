@@ -1,14 +1,11 @@
 name: Deploy to EC2
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
+  push:
     branches: [dev]
 
 jobs:
   deploy:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
     runs-on: [self-hosted, teethan-poc-dev]
     timeout-minutes: 10
 
