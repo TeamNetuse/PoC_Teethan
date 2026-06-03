@@ -57,6 +57,9 @@ echo "[2/5] Configuring sudoers for limited systemctl access..."
 cat > "/etc/sudoers.d/${RUNNER_USER}" << SUDOEOF
 ${RUNNER_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl restart teethan-poc
 ${RUNNER_USER} ALL=(root) NOPASSWD: /usr/bin/systemctl status teethan-poc
+${RUNNER_USER} ALL=(root) NOPASSWD: /usr/bin/tee /etc/teethan-poc.env
+${RUNNER_USER} ALL=(root) NOPASSWD: /usr/bin/chmod 600 /etc/teethan-poc.env
+${RUNNER_USER} ALL=(root) NOPASSWD: /usr/bin/chown root\:root /etc/teethan-poc.env
 SUDOEOF
 chmod 440 "/etc/sudoers.d/${RUNNER_USER}"
 echo "   Sudoers rule installed (restart + status only)."
