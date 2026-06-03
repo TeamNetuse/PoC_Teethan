@@ -27,6 +27,12 @@ cd "${APP_DIR}"
 # Allow git operations regardless of repo ownership (runner user != repo owner)
 git config --global --add safe.directory "${APP_DIR}"
 
+# Authenticate git pulls using GitHub Actions token (if available)
+if [ -n "${GITHUB_TOKEN:-}" ]; then
+    git -C "${APP_DIR}" remote set-url origin \
+        "https://x-access-token:${GITHUB_TOKEN}@github.com/teethan-org/teethan-backend.git"
+fi
+
 # ── 1. Pull latest code ───────────────────────────────────────
 echo "[1/6] Pulling latest code from origin/dev..."
 BEFORE=$(git rev-parse --short HEAD 2>/dev/null || echo "none")

@@ -18,6 +18,9 @@ jobs:
       - name: Configure git safe directory
         run: git config --global --add safe.directory /opt/teethan-poc/app
 
+      - name: Configure git authentication
+        run: git -C /opt/teethan-poc/app remote set-url origin https://x-access-token:${{ github.token }}@github.com/teethan-org/teethan-backend.git
+
       - name: Deploy application
         run: |
           bash /opt/teethan-poc/app/scripts/deploy.sh
