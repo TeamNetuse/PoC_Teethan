@@ -1,0 +1,30 @@
+name: Deploy to EC2
+
+on:
+  workflow_run:
+    workflows: [CI]
+    types: [completed]
+    branches: [dev]
+
+jobs:
+  deploy:
+    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    runs-on: [self-hosted, teethan-poc-dev]
+    timeout-minutes: 10
+
+    env:
+      # Single secret containing the entire env file content.
+      # The deploy script writes it to /etc/teethan-poc.env via sudo tee.
+      DEPLOY_ENV_CONTENT: ${{ secrets.DEPLOY_ENV }}
+
+    steps:
+      - name: Deploy application
+        run: |
+          bash /opt/teethan-poc/app/scripts/deploy.sh
+
+      - name: Verify deployment
+        run: |
+          DEPLOYED_SHA=$(cd /opt/teethan-poc/app && git rev-parse --short HEAD)
+          echo "Deployed commit: ${DEPLOYED_SHA}"
+          curl -sf http://127.0.0.1:8000/docs -o /dev/null
+          echo "Application is healthy"

@@ -1,0 +1,27 @@
+[Unit]
+Description=Teethan PoC FastAPI Backend
+After=network.target
+
+[Service]
+Type=exec
+User=teethan
+Group=teethan
+WorkingDirectory=/opt/teethan-poc/app
+EnvironmentFile=/etc/teethan-poc.env
+ExecStart=/opt/teethan-poc/app/.venv/bin/uvicorn src.api:app \
+    --host 127.0.0.1 \
+    --port 8000 \
+    --workers 4 \
+    --no-access-log
+Restart=always
+RestartSec=3
+
+# Security sandboxing
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/teethan-poc/app
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
