@@ -70,9 +70,13 @@ SOFT_CATEGORIES: frozenset[str] = frozenset({"over_confident", "jargon", "length
 # Sentence-count bounds per customer spec
 # (Questions_to_the_customer_THN_revMP.md, "guidelines"):
 SENTENCE_LIMITS: dict[str, tuple[int, int]] = {
-    "clinical_explanation": (1, 4),
-    "patient_explanation": (1, 2),
-    "suggested_checks": (1, 4),  # "1-2 bullets" but bullets can become sentences
+    # ~1.5x detail uplift (customer request) + multi-pattern composition:
+    # co-occurring patterns are chained into one narrative, so the upper
+    # bounds allow several sentences while the lower bounds keep single-
+    # pattern cases concise.
+    "clinical_explanation": (1, 6),
+    "patient_explanation": (1, 4),
+    "suggested_checks": (1, 6),  # "1-2 bullets" but bullets can become sentences
     "data_quality_feedback": (1, 3),
     # UC2 per-pattern slots:
     "pattern.clinical_note": (1, 3),

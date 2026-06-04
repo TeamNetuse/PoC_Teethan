@@ -53,13 +53,13 @@ class InterpretationOutput(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     clinical_explanation: str = Field(
-        description="Clinical interpretation, 2-4 sentences. Pattern-based, non-diagnostic, evidence-aligned language."
+        description="Clinical interpretation, 3-4 sentences (up to 6 when several patterns co-occur and are chained). Pattern-based, non-diagnostic, evidence-aligned language."
     )
     patient_explanation: str = Field(
-        description="Patient-facing summary, 1-2 sentences. Plain English, neutral and reassuring tone, no medical jargon."
+        description="Patient-facing summary, 2-3 sentences. Plain English, neutral and reassuring tone, no medical jargon."
     )
     suggested_checks: str = Field(
-        description="Optional follow-up areas a clinician may verify, 1-2 short items. Non-prescriptive."
+        description="Optional follow-up areas a clinician may verify, 2-3 short items. Non-prescriptive."
     )
     data_quality_feedback: str = Field(
         description="Signal quality assessment. If quality is poor, instruct that the exam should be repeated."
