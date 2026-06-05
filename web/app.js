@@ -597,7 +597,7 @@ const STAGE_META = {
   primary: { label: "Primary response", group: "primary" },
   detect: { label: "Pattern detector", group: "primary" },
   validate: { label: "Guardrails · pattern scan", group: "guard" },
-  judge: { label: "Guardrails · LLM judge", group: "guard" },
+  judge: { label: "Guardrails · Agent judge", group: "guard" },
   regenerate: { label: "Guardrails · regenerating", group: "guard" },
 };
 
