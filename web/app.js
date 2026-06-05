@@ -601,6 +601,10 @@ const STAGE_META = {
   regenerate: { label: "Guardrails · regenerating", group: "guard" },
 };
 
+function fmtSecs(ms) {
+  return (ms / 1000).toFixed(1) + "s";
+}
+
 function spinnerSvg() {
   return `<svg class="spin" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9" opacity="0.9"/></svg>`;
 }
@@ -636,7 +640,7 @@ function renderStages(stages) {
     const meta = STAGE_META[s.stage] || { label: s.stage, group: "primary" };
     const running = s.status === "running";
     const icon = running ? spinnerSvg() : checkMiniSvg();
-    const ms = running ? "" : `<span class="stage-ms">${s.ms} ms</span>`;
+    const ms = running ? "" : `<span class="stage-ms">${fmtSecs(s.ms)}</span>`;
     return `<div class="stage-item ${running ? "running" : "done"} g-${meta.group}">
       <span class="stage-ic">${icon}</span>
       <span class="stage-name">${meta.label}</span>
@@ -646,7 +650,7 @@ function renderStages(stages) {
   }).join("");
   const allDone = stages.every((s) => s.status === "done");
   const totalRow = allDone
-    ? `<div class="stage-total"><span>Total compute</span><span class="stage-ms">${totalDone} ms</span></div>`
+    ? `<div class="stage-total"><span>Total compute</span><span class="stage-ms">${fmtSecs(totalDone)}</span></div>`
     : "";
   el.innerHTML = rows + totalRow;
 }
@@ -693,7 +697,7 @@ async function runInterpret() {
     if (!res.ok || !res.body) {
       const txt = await res.text().catch(() => "");
       renderError(`Request failed (${res.status}). ${escapeHtml(txt).slice(0, 400)}`);
-      $("#run-meta").innerHTML = `<span><b>${Math.round(performance.now() - t0)}</b> ms</span>`;
+      $("#run-meta").innerHTML = `<span>Wall clock <b>${fmtSecs(performance.now() - t0)}</b></span>`;
       return;
     }
 
@@ -734,7 +738,7 @@ async function runInterpret() {
     const elapsed = Math.round(performance.now() - t0);
     if (streamErr) {
       renderError(`Request failed (${streamErr.status || 502}). ${escapeHtml(streamErr.detail || "Upstream error")}`);
-      $("#run-meta").innerHTML = `<span>Wall clock <b>${elapsed}</b> ms</span>`;
+      $("#run-meta").innerHTML = `<span>Wall clock <b>${fmtSecs(elapsed)}</b></span>`;
       return;
     }
     if (!result) {
@@ -747,7 +751,7 @@ async function runInterpret() {
       renderOutput(result);
     }
     state.lastRunUC = state.activeUC;
-    $("#run-meta").innerHTML = `<span>Wall clock <b>${elapsed}</b> ms</span><span><code>${uc.endpoint}</code></span>`;
+    $("#run-meta").innerHTML = `<span>Wall clock <b>${fmtSecs(elapsed)}</b></span><span><code>${uc.endpoint}</code></span>`;
   } catch (e) {
     renderError(`Network error: ${escapeHtml(String(e))}`);
   } finally {
