@@ -166,6 +166,7 @@ const state = {
   lastRunUC: null,
   payload: null,
   presetId: CASE_PRESETS[0].id,
+  guardrails: true,
 };
 
 const ENUMS = {
@@ -407,6 +408,8 @@ function clearOutput() {
     </div>`;
   setOutputTag("idle", "tag-muted");
   $("#run-meta").textContent = "";
+  const track = $("#stage-track");
+  if (track) { track.style.display = "none"; track.innerHTML = ""; }
 }
 
 function setOutputTag(text, cls) {
@@ -585,6 +588,83 @@ function renderOutput(out) {
   setOutputTag("ready", "tag-ok");
 }
 
+// --- Live stage tracking ---------------------------------------------------
+// The /stream endpoints emit Server-Sent Events so we can show which stage is
+// running (primary → guardrails scan → LLM judge → regenerate) and how long
+// each took.
+
+const STAGE_META = {
+  primary: { label: "Primary response", group: "primary" },
+  detect: { label: "Pattern detector", group: "primary" },
+  validate: { label: "Guardrails · pattern scan", group: "guard" },
+  judge: { label: "Guardrails · LLM judge", group: "guard" },
+  regenerate: { label: "Guardrails · regenerating", group: "guard" },
+};
+
+function spinnerSvg() {
+  return `<svg class="spin" viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 3a9 9 0 1 0 9 9" opacity="0.9"/></svg>`;
+}
+function checkMiniSvg() {
+  return `<svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12l4 4 10-10"/></svg>`;
+}
+
+function stageDetail(s) {
+  if (s.stage === "validate" || s.stage === "judge") {
+    if (s.status === "done") {
+      const n = s.violations || 0;
+      return `<span class="stage-meta ${n ? "warn" : "ok"}">${n} violation${n === 1 ? "" : "s"}</span>`;
+    }
+  }
+  if (s.stage === "regenerate" && s.status === "done") {
+    const bits = [];
+    if (s.regenerated) bits.push("regenerated");
+    if (s.fallback_used) bits.push("safe fallback");
+    if (bits.length) return `<span class="stage-meta warn">${bits.join(" · ")}</span>`;
+  }
+  if (s.stage === "detect" && s.status === "done" && !s.blocked) {
+    return `<span class="stage-meta">${s.detected || 0} hit${s.detected === 1 ? "" : "s"}</span>`;
+  }
+  return "";
+}
+
+function renderStages(stages) {
+  const el = $("#stage-track");
+  if (!stages.length) { el.style.display = "none"; el.innerHTML = ""; return; }
+  el.style.display = "";
+  const totalDone = stages.filter((s) => s.status === "done").reduce((a, s) => a + (s.ms || 0), 0);
+  const rows = stages.map((s) => {
+    const meta = STAGE_META[s.stage] || { label: s.stage, group: "primary" };
+    const running = s.status === "running";
+    const icon = running ? spinnerSvg() : checkMiniSvg();
+    const ms = running ? "" : `<span class="stage-ms">${s.ms} ms</span>`;
+    return `<div class="stage-item ${running ? "running" : "done"} g-${meta.group}">
+      <span class="stage-ic">${icon}</span>
+      <span class="stage-name">${meta.label}</span>
+      ${stageDetail(s)}
+      ${ms}
+    </div>`;
+  }).join("");
+  const allDone = stages.every((s) => s.status === "done");
+  const totalRow = allDone
+    ? `<div class="stage-total"><span>Total compute</span><span class="stage-ms">${totalDone} ms</span></div>`
+    : "";
+  el.innerHTML = rows + totalRow;
+}
+
+function parseSseBlock(raw) {
+  let event = "message";
+  const dataLines = [];
+  for (const line of raw.split("\n")) {
+    if (line.startsWith("event:")) event = line.slice(6).trim();
+    else if (line.startsWith("data:")) dataLines.push(line.slice(5).trim());
+  }
+  let data = null;
+  if (dataLines.length) {
+    try { data = JSON.parse(dataLines.join("\n")); } catch { data = null; }
+  }
+  return { event, data };
+}
+
 async function runInterpret() {
   if (!validateAll()) {
     renderError("Some input values are invalid — fix them before running.");
@@ -599,28 +679,75 @@ async function runInterpret() {
     <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v3M12 18v3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M3 12h3M18 12h3M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg>
   </div><div>${busyLabel}</div></div>`;
 
+  const stages = [];
+  renderStages(stages);
+  const streamUrl = uc.endpoint + "/stream" + (state.guardrails ? "" : "?guardrails=false");
+
   const t0 = performance.now();
   try {
-    const res = await fetch(uc.endpoint, {
+    const res = await fetch(streamUrl, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: payloadText,
     });
-    const elapsed = Math.round(performance.now() - t0);
-    if (!res.ok) {
-      const txt = await res.text();
+    if (!res.ok || !res.body) {
+      const txt = await res.text().catch(() => "");
       renderError(`Request failed (${res.status}). ${escapeHtml(txt).slice(0, 400)}`);
-      $("#run-meta").innerHTML = `<span><b>${elapsed}</b> ms</span>`;
+      $("#run-meta").innerHTML = `<span><b>${Math.round(performance.now() - t0)}</b> ms</span>`;
       return;
     }
-    const data = await res.json();
+
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let buf = "";
+    let result = null;
+    let streamErr = null;
+
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      buf += decoder.decode(value, { stream: true });
+      let sep;
+      while ((sep = buf.indexOf("\n\n")) >= 0) {
+        const raw = buf.slice(0, sep);
+        buf = buf.slice(sep + 2);
+        if (!raw.trim()) continue;
+        const { event, data } = parseSseBlock(raw);
+        if (event === "stage" && data) {
+          if (data.status === "start") {
+            stages.push({ ...data, status: "running" });
+          } else if (data.status === "done") {
+            const item = [...stages].reverse().find((s) => s.stage === data.stage && s.status === "running");
+            if (item) Object.assign(item, data, { status: "done" });
+            else stages.push({ ...data });
+          }
+          renderStages(stages);
+          setOutputTag("running…", "tag-muted");
+        } else if (event === "result" && data) {
+          result = data;
+        } else if (event === "error" && data) {
+          streamErr = data;
+        }
+      }
+    }
+
+    const elapsed = Math.round(performance.now() - t0);
+    if (streamErr) {
+      renderError(`Request failed (${streamErr.status || 502}). ${escapeHtml(streamErr.detail || "Upstream error")}`);
+      $("#run-meta").innerHTML = `<span>Wall clock <b>${elapsed}</b> ms</span>`;
+      return;
+    }
+    if (!result) {
+      renderError("Stream ended without a result.");
+      return;
+    }
     if (state.activeUC === "UC2") {
-      renderUC2Output(data);
+      renderUC2Output(result);
     } else {
-      renderOutput(data);
+      renderOutput(result);
     }
     state.lastRunUC = state.activeUC;
-    $("#run-meta").innerHTML = `<span>Latency <b>${elapsed}</b> ms</span><span><code>${uc.endpoint}</code></span>`;
+    $("#run-meta").innerHTML = `<span>Wall clock <b>${elapsed}</b> ms</span><span><code>${uc.endpoint}</code></span>`;
   } catch (e) {
     renderError(`Network error: ${escapeHtml(String(e))}`);
   } finally {
@@ -656,4 +783,7 @@ clearOutput();
 applyActiveUC();
 $("#run-btn").addEventListener("click", runInterpret);
 $("#reset-btn").addEventListener("click", () => { renderInput(); clearOutput(); });
+$("#guardrails-toggle").addEventListener("change", (e) => {
+  state.guardrails = e.target.checked;
+});
 probeApi();

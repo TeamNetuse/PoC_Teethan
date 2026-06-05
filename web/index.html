@@ -56,6 +56,11 @@
           <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 3l14 9-14 9V3z"/></svg>
           <span>Interpret</span>
         </button>
+        <label class="guardrails-toggle" title="When off, the raw LLM output is returned without MDR compliance scanning, regeneration, or safe fallbacks.">
+          <input type="checkbox" id="guardrails-toggle" checked />
+          <span class="switch" aria-hidden="true"></span>
+          <span class="guardrails-label">Guardrails</span>
+        </label>
         <div class="run-meta" id="run-meta"></div>
       </div>
 
@@ -64,6 +69,7 @@
           <h3 id="output-title">Interpretation</h3>
           <span class="tag tag-muted" id="output-status">idle</span>
         </div>
+        <div class="stage-track" id="stage-track" style="display:none"></div>
         <div class="output-body" id="output-body">
           <div class="empty">
             <div class="empty-icon" aria-hidden="true">
