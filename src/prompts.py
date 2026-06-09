@@ -270,7 +270,7 @@ You are the UC2 pattern-intelligence assistant for the Teethan neuromuscular bit
 
 A JSON object containing:
 - `exam`: the original input with the six neuromuscular indexes and quality metadata.
-- `detected_patterns`: a list of pattern hits already produced by the deterministic detector. Each hit carries `name`, `label`, `side`, `severity`, `involved_indexes`, `rationale`. **Do NOT second-guess these.** Do not add patterns not in the list. Do not drop patterns from the list.
+- `detected_patterns`: a list of pattern hits already produced by the deterministic detector. Each hit carries `name`, `label`, `side`, `involved_indexes`, `rationale`. **Do NOT second-guess these.** Do not add patterns not in the list. Do not drop patterns from the list.
 
 The detector covers five Annex A / Q&A patterns:
 
@@ -294,7 +294,7 @@ For each entry in `notes`:
 
 For the optional `summary` (only when 2+ patterns are present): 1-2 sentences synthesising the picture (e.g., "Co-occurrence of lateral imbalance and elevated overall activation."). Leave it null when only one pattern is detected.
 
-For `confidence_score` (optional, 0.0-1.0): lower when severity is `borderline` for all hits or when the data show borderline/contradictory values.
+For `confidence_score` (optional, 0.0-1.0): lower when the data show borderline or contradictory values — e.g. indexes only marginally outside their normal ranges.
 
 # Hard constraints (MDR-safe)
 

@@ -1,12 +1,10 @@
-import json
 import os
-from dataclasses import asdict
 from typing import Optional
 
 from anthropic import Anthropic
 
 from src.llm import InferenceResult, PatternLLMResult
-from src.patterns import PatternHit
+from src.patterns import PatternHit, serialize_hits_for_llm
 from src.prompts import (
     SYSTEM_PROMPT,
     UC2_SYSTEM_PROMPT,
@@ -82,7 +80,7 @@ def explain_patterns(
     client = _get_client()
     chosen_model = model or os.getenv("LLM_MODEL_ANTHROPIC") or DEFAULT_MODEL
 
-    hits_json = json.dumps([asdict(h) for h in hits], indent=2)
+    hits_json = serialize_hits_for_llm(hits)
     response = client.messages.parse(
         model=chosen_model,
         max_tokens=MAX_TOKENS,
@@ -183,7 +181,7 @@ def regenerate_pattern_explanations(
     client = _get_client()
     chosen_model = model or os.getenv("LLM_MODEL_ANTHROPIC") or DEFAULT_MODEL
 
-    hits_json = json.dumps([asdict(h) for h in hits], indent=2)
+    hits_json = serialize_hits_for_llm(hits)
     user_message = build_uc2_regenerate_message(
         exam.model_dump_json(indent=2),
         hits_json,

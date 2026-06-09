@@ -514,12 +514,10 @@ function renderUC2Output(data) {
     const sidePill = p.side
       ? `<span class="pattern-pill side">${escapeHtml(p.side)}</span>`
       : "";
-    const sevClass = p.severity === "marked" ? "severity-marked" : "severity-borderline";
     parts.push(`
       <div class="pattern-card">
         <div class="pattern-card-head">
           <div class="pattern-name">${escapeHtml(p.label || patternTitle(p.name))}</div>
-          <span class="pattern-pill ${sevClass}">${escapeHtml(p.severity)}</span>
           ${sidePill}
           <span class="pattern-pill" title="Indexes that triggered the rule">${escapeHtml((p.involved_indexes || []).join(", "))}</span>
         </div>

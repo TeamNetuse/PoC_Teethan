@@ -1,12 +1,10 @@
-import json
 import os
-from dataclasses import asdict
 from typing import Optional
 
 from openai import OpenAI
 
 from src.llm import InferenceResult, PatternLLMResult
-from src.patterns import PatternHit
+from src.patterns import PatternHit, serialize_hits_for_llm
 from src.prompts import (
     SYSTEM_PROMPT,
     UC2_SYSTEM_PROMPT,
@@ -87,7 +85,7 @@ def explain_patterns(
     chosen_model = model or os.getenv("LLM_MODEL_OPENAI") or os.getenv("LLM_MODEL") or DEFAULT_MODEL
     reasoning_effort = os.getenv("OPENAI_REASONING_EFFORT", DEFAULT_REASONING_EFFORT)
 
-    hits_json = json.dumps([asdict(h) for h in hits], indent=2)
+    hits_json = serialize_hits_for_llm(hits)
     completion = client.chat.completions.parse(
         model=chosen_model,
         messages=[
@@ -182,7 +180,7 @@ def regenerate_pattern_explanations(
     client = _get_client()
     chosen_model = model or os.getenv("LLM_MODEL_OPENAI") or os.getenv("LLM_MODEL") or DEFAULT_MODEL
 
-    hits_json = json.dumps([asdict(h) for h in hits], indent=2)
+    hits_json = serialize_hits_for_llm(hits)
     user_message = build_uc2_regenerate_message(
         exam.model_dump_json(indent=2),
         hits_json,
